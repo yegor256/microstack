@@ -85,6 +85,17 @@ pub struct Iter<'a, V: Copy, const N: usize> {
     _marker: PhantomData<&'a V>,
 }
 
+/// Mutable iterator.
+pub struct IterMut<'a, V: Copy, const N: usize> {
+    /// The position.
+    pos: usize,
+    /// The next available position in the array.
+    next: usize,
+    /// The fixed-size array of values.
+    items: *mut V,
+    _marker: PhantomData<&'a mut V>,
+}
+
 /// Into-iterator.
 pub struct IntoIter<V: Copy, const N: usize> {
     /// The position.
