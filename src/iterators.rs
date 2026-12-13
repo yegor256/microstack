@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{IntoIter, Iter, Stack};
+use crate::{IntoIter, Iter, IterMut, Stack};
 use std::marker::PhantomData;
 
 impl<V: Copy, const N: usize> Iterator for IntoIter<V, N> {
@@ -67,6 +67,33 @@ impl<'a, V: Copy, const N: usize> Iterator for Iter<'a, V, N> {
     }
 }
 
+impl<'a, V: Copy, const N: usize> Iterator for IterMut<'a, V, N> {
+    type Item = &'a mut V;
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.pos >= self.next {
+            None
+        } else {
+            unsafe {
+                let v = self.items.add(self.pos);
+                self.pos += 1;
+                v.as_mut()
+            }
+        }
+    }
+}
+
+impl<'a, V: Copy, const N: usize> IntoIterator for &'a mut Stack<V, N> {
+    type Item = &'a mut V;
+    type IntoIter = IterMut<'a, V, N>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
 impl<'a, V: Copy + 'a, const N: usize> Stack<V, N> {
     /// Iterate them.
     #[inline]
@@ -75,6 +102,17 @@ impl<'a, V: Copy + 'a, const N: usize> Stack<V, N> {
             pos: 0,
             next: self.next,
             items: self.items.as_ptr(),
+            _marker: PhantomData,
+        }
+    }
+
+    /// Iterate them mutably.
+    #[inline]
+    pub const fn iter_mut(&mut self) -> IterMut<'_, V, N> {
+        IterMut {
+            pos: 0,
+            next: self.next,
+            items: self.items.as_mut_ptr(),
             _marker: PhantomData,
         }
     }
@@ -99,4 +137,31 @@ fn push_and_into_iterate() {
     unsafe { p.push_unchecked(1) };
     unsafe { p.push_unchecked(2) };
     assert_eq!(vec![1, 2], p.into_iter().collect::<Vec<_>>());
+}
+
+#[test]
+fn push_and_iterate_mut() {
+    let mut p: Stack<u64, 16> = Stack::new();
+    p.push(1);
+    p.push(2);
+    p.push(3);
+    p.iter_mut().for_each(|x| *x *= 2);
+    assert_eq!(12, p.iter().sum::<u64>());
+}
+
+#[test]
+fn iterate_mut_via_for_loop() {
+    let mut p: Stack<u64, 16> = Stack::new();
+    p.push(2);
+    p.push(4);
+    for x in &mut p {
+        *x += 1;
+    }
+    assert_eq!(vec![3, 5], p.into_iter().collect::<Vec<_>>());
+}
+
+#[test]
+fn iterate_mut_empty_stack() {
+    let mut p: Stack<u64, 4> = Stack::new();
+    assert_eq!(None, p.iter_mut().next());
 }
