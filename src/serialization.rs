@@ -44,7 +44,7 @@ impl<'de, V: Copy + Deserialize<'de>, const N: usize> Visitor<'de> for Vi<V, N> 
     type Value = Stack<V, N>;
 
     fn expecting(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("a Stack")
+        write!(formatter, "a Stack with at most {N} elements")
     }
 
     fn visit_seq<A>(self, mut access: A) -> Result<Self::Value, A::Error>
@@ -53,6 +53,9 @@ impl<'de, V: Copy + Deserialize<'de>, const N: usize> Visitor<'de> for Vi<V, N> 
     {
         let mut p: Self::Value = Stack::new();
         while let Some(v) = access.next_element()? {
+            if p.len() == N {
+                return Err(serde::de::Error::invalid_length(p.len() + 1, &self));
+            }
             p.push(v);
         }
         Ok(p)
@@ -78,4 +81,33 @@ fn serialize_and_deserialize() {
     let bytes: Vec<u8> = serialize(&before).unwrap();
     let after: Stack<u8, 8> = deserialize(&bytes).unwrap();
     assert_eq!(42, after.into_iter().next().unwrap());
+}
+
+#[test]
+fn rejects_stack_larger_than_capacity() {
+    let mut before: Stack<u8, 4> = Stack::new();
+    for v in [1, 2, 3] {
+        before.push(v);
+    }
+    let bytes = serialize(&before).unwrap();
+    let error = deserialize::<Stack<u8, 2>>(&bytes).err().unwrap();
+    assert!(error.to_string().contains("invalid length 3"));
+}
+
+#[test]
+fn rejects_nonempty_sequence_for_zero_capacity() {
+    let bytes = serialize(&vec![1u8]).unwrap();
+    let error = deserialize::<Stack<u8, 0>>(&bytes).err().unwrap();
+    assert!(error.to_string().contains("invalid length 1"));
+}
+
+#[test]
+fn accepts_sequences_within_capacity() {
+    let bytes = serialize(&vec![7u8, 8]).unwrap();
+    let exact: Stack<u8, 2> = deserialize(&bytes).unwrap();
+    assert_eq!(vec![7, 8], exact.into_iter().collect::<Vec<_>>());
+    let spare: Stack<u8, 3> = deserialize(&bytes).unwrap();
+    assert_eq!(vec![7, 8], spare.into_iter().collect::<Vec<_>>());
+    let empty = serialize(&Vec::<u8>::new()).unwrap();
+    assert_eq!(0, deserialize::<Stack<u8, 0>>(&empty).unwrap().len());
 }
